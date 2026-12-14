@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meteo Roma — Osservatorio in tempo reale</title>
+  <meta name="description" content="Dashboard meteorologica in tempo reale per Roma con grafici interattivi, previsioni orarie e a 7 giorni, ciclo solare e qualità dell'aria.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar" aria-label="Controlli principali">
+      <div class="brand-group">
+        <h1 class="brand-title">Osservatorio Roma</h1>
+        <p class="brand-subtitle" id="coordsLabel">41.90° N, 12.49° E</p>
+      </div>
+
+      <nav class="district-bar" aria-label="Seleziona quartiere di Roma" id="districtSelector">
+        <button type="button" class="district-btn is-active" data-district="centro">Centro Storico</button>
+        <button type="button" class="district-btn" data-district="trastevere">Trastevere</button>
+        <button type="button" class="district-btn" data-district="prati">Prati</button>
+        <button type="button" class="district-btn" data-district="eur">EUR</button>
+        <button type="button" class="district-btn" data-district="montesacro">Montesacro</button>
+        <button type="button" class="district-btn" data-district="ostia">Ostia Lido</button>
+      </nav>
+
+      <div class="utility-controls">
+        <div class="unit-switch" role="group" aria-label="Unità di temperatura">
+          <button type="button" class="unit-btn is-active" data-unit="C" aria-pressed="true">°C</button>
+          <button type="button" class="unit-btn" data-unit="F" aria-pressed="false">°F</button>
+        </div>
+        <button type="button" class="refresh-btn" id="refreshBtn" aria-label="Aggiorna i dati meteo">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 16h5v5"/>
+          </svg>
+          <span>Aggiorna</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="status-banner" id="statusBanner" role="status" aria-live="polite" hidden></div>
+
+    <main class="dashboard-main" id="dashboardMain">
+      <!-- Hero atmosferico -->
+      <section class="sky-hero" id="skyHero" data-sky="clear-day" aria-label="Condizioni attuali a Roma">
+        <div class="hero-top">
+          <div class="hero-location">
+            <h2 class="hero-place" id="districtName">Roma, Centro Storico</h2>
+            <p class="hero-clock" id="romeClock">Caricamento ora locale...</p>
+          </div>
+          <div class="hero-updated" id="lastUpdated">In sincronizzazione con Open-Meteo</div>
+        </div>
+
+        <div class="hero-primary">
+          <div class="temp-cluster">
+            <div class="hero-icon" id="heroIcon" aria-hidden="true"></div>
+            <div class="temp-readout">
+              <span class="temp-value" id="currentTemp">--°</span>
+              <div class="temp-meta">
+                <span class="condition-text" id="currentCondition">Recupero dati in corso</span>
+                <span class="feels-text" id="feelsLike">Percepita --°</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-summary">
+            <p class="advice-line" id="weatherAdvice">Analisi delle condizioni atmosferiche su Roma in corso.</p>
+            <dl class="hero-highlights">
+              <div>
+                <dt>Min / Max oggi</dt>
+                <dd id="todayMinMax">--° / --°</dd>
+              </div>
+              <div>
+                <dt>Vento</dt>
+                <dd id="heroWind">-- km/h</dd>
+              </div>
+              <div>
+                <dt>Pioggia prevista</dt>
+                <dd id="heroRainProb">--%</dd>
+              </div>
+              <div>
+                <dt>Umidità</dt>
+                <dd id="heroHumidity">--%</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="hourly-strip-wrap" aria-label="Andamento prossime ore">
+          <ul class="hourly-strip" id="hourlyStrip"></ul>
+        </div>
+      </section>
+
+      <!-- Area analitica principale: grafici + previsioni 7 giorni -->
+      <div class="workspace-grid">
+        <section class="chart-section" aria-label="Grafici meteorologici interattivi">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">Andamento orario</h2>
+              <p class="section-desc" id="chartSubtitle">Temperatura reale e percepita nelle prossime 24 ore</p>
+            </div>
+            <div class="chart-controls">
+              <div class="segmented-control" role="tablist" aria-label="Tipo di grafico" id="chartTabs">
+                <button type="button" role="tab" class="seg-btn is-active" data-chart="temperature" aria-selected="true">Temperatura</button>
+                <button type="button" role="tab" class="seg-btn" data-chart="precipitation" aria-selected="false">Precipitazioni</button>
+                <button type="button" role="tab" class="seg-btn" data-chart="wind" aria-selected="false">Vento</button>
+              </div>
+              <div class="range-control" role="group" aria-label="Intervallo orario" id="rangeToggle">
+                <button type="button" class="range-btn is-active" data-hours="24" aria-pressed="true">24 ore</button>
+                <button type="button" class="range-btn" data-hours="48" aria-pressed="false">48 ore</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="chart-stage">
+            <canvas id="weatherChart" aria-label="Grafico meteorologico di Roma" role="img"></canvas>
+          </div>
+
+          <div class="chart-kpis" id="chartKpis" aria-label="Riepilogo del grafico">
+            <div class="kpi-item">
+              <span class="kpi-label" id="kpi1Label">Picco termico</span>
+              <strong class="kpi-value" id="kpi1Value">--</strong>
+            </div>
+            <div class="kpi-item">
+              <span class="kpi-label" id="kpi2Label">Minima periodo</span>
+              <strong class="kpi-value" id="kpi2Value">--</strong>
+            </div>
+            <div class="kpi-item">
+              <span class="kpi-label" id="kpi3Label">Escursione</span>
+              <strong class="kpi-value" id="kpi3Value">--</strong>
+            </div>
+          </div>
+        </section>
+
+        <aside class="forecast-section" aria-label="Previsioni per i prossimi 7 giorni">
+          <div class="section-header compact">
+            <div>
+              <h2 class="section-title">Prossimi 7 giorni</h2>
+              <p class="section-desc">Temperature minime, massime e probabilità di pioggia</p>
+            </div>
+          </div>
+          <ul class="daily-list" id="dailyList"></ul>
+        </aside>
+      </div>
+
+      <!-- Fascia dettagli atmosferici -->
+      <section class="details-band" aria-label="Dettagli atmosferici, ciclo solare e qualità dell'aria">
+        <div class="detail-pane solar-pane">
+          <div class="pane-head">
+            <h2 class="section-title">Ciclo solare</h2>
+            <span class="pane-badge" id="daylightDuration">-- h -- m di luce</span>
+          </div>
+          <div class="solar-arc-box">
+            <svg class="solar-svg" viewBox="0 0 320 145" role="img" aria-label="Posizione del sole tra alba e tramonto">
+              <defs>
+                <linearGradient id="sunTrackFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#C77D20" stop-opacity="0.24"/>
+                  <stop offset="100%" stop-color="#C77D20" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <line x1="20" y1="116" x2="300" y2="116" class="horizon-line"/>
+              <path d="M 30 116 Q 160 -20 290 116" class="solar-path-bg"/>
+              <path id="solarArcProgress" d="M 30 116 Q 160 -20 290 116" class="solar-path-active"/>
+              <g id="sunMarker" transform="translate(160, 48)">
+                <circle r="11" class="sun-halo"/>
+                <circle r="5.5" class="sun-core"/>
+              </g>
+            </svg>
+          </div>
+          <div class="solar-times">
+            <div>
+              <span class="metric-label">Alba</span>
+              <strong class="metric-val" id="sunriseTime">--:--</strong>
+            </div>
+            <div class="solar-status" id="solarPhaseText">--</div>
+            <div class="align-right">
+              <span class="metric-label">Tramonto</span>
+              <strong class="metric-val" id="sunsetTime">--:--</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="detail-pane air-pane">
+          <div class="pane-head">
+            <h2 class="section-title">Qualità dell'aria</h2>
+            <span class="aqi-pill" id="aqiBadge">EAQI --</span>
+          </div>
+          <div class="aqi-meter">
+            <div class="aqi-score-row">
+              <strong class="aqi-number" id="aqiValue">--</strong>
+              <span class="aqi-desc" id="aqiSummary">Lettura stazioni Open-Meteo</span>
+            </div>
+            <div class="aqi-bar-track" aria-hidden="true">
+              <div class="aqi-bar-marker" id="aqiMarker"></div>
+            </div>
+          </div>
+          <dl class="pollutant-grid">
+            <div>
+              <dt>PM2.5</dt>
+              <dd id="pm25Val">-- µg/m³</dd>
+            </div>
+            <div>
+              <dt>PM10</dt>
+              <dd id="pm10Val">-- µg/m³</dd>
+            </div>
+            <div>
+              <dt>Biossido di azoto (NO₂)</dt>
+              <dd id="no2Val">-- µg/m³</dd>
+            </div>
+            <div>
+              <dt>Ozono (O₃)</dt>
+              <dd id="o3Val">-- µg/m³</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="detail-pane surface-pane">
+          <div class="pane-head">
+            <h2 class="section-title">Condizioni al suolo</h2>
+            <span class="pane-badge" id="windDirectionBadge">Vento --</span>
+          </div>
+          <dl class="surface-grid">
+            <div class="surface-cell">
+              <dt>Indice UV</dt>
+              <dd id="uvValue">--</dd>
+              <span class="cell-note" id="uvNote">--</span>
+            </div>
+            <div class="surface-cell">
+              <dt>Pressione</dt>
+              <dd id="pressureValue">-- hPa</dd>
+              <span class="cell-note" id="pressureNote">Livello del mare</span>
+            </div>
+            <div class="surface-cell">
+              <dt>Punto di rugiada</dt>
+              <dd id="dewPointValue">--°</dd>
+              <span class="cell-note" id="dewNote">Comfort umidità</span>
+            </div>
+            <div class="surface-cell">
+              <dt>Copertura nuvolosa</dt>
+              <dd id="cloudCoverValue">--%</dd>
+              <span class="cell-note" id="visibilityNote">Visibilità -- km</span>
+            </div>
+          </dl>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>Dati meteorologici e qualità dell'aria in tempo reale forniti da Open-Meteo (fuso orario Europe/Rome).</p>
+      <p id="footerCoords">Coordinate rilevate: Centro Storico</p>
+    </footer>
+  </div>
+</body>
+</html>
